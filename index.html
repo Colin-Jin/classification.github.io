@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>微生物生物型与疾病连线</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background-color: #f5f5f5;
+            margin: 0;
+            padding: 20px;
+        }
+        .connection-section {
+            background-color: white;
+            padding: 20px;
+            border: 1px solid #ddd;
+            border-radius: 8px;
+            max-width: 1000px;
+            margin: 0 auto;
+        }
+        .unified-title {
+            background-color: #0066cc;
+            color: white;
+            padding: 10px 20px;
+            border-radius: 4px;
+            font-size: 1.1em;
+            margin-bottom: 20px;
+            text-align: center;
+        }
+        .item-group {
+            display: flex;
+            margin-bottom: 20px;
+            gap: 80px;
+            justify-content: center;
+        }
+        .item-column {
+            flex: 0 0 30%;
+            box-sizing: border-box;
+        }
+        .left-column .item {
+            border-radius: 20px;
+            padding: 15px;
+            margin: 15px 0;
+            color: white;
+            font-weight: bold;
+            cursor: pointer;
+            transition: all 0.3s;
+            display: flex;
+            align-items: center;
+        }
+        .left-column .item:nth-child(1) {
+            background-color: #6699cc;
+        }
+        .left-column .item:nth-child(2) {
+            background-color: #66ccdd;
+        }
+        .left-column .item:nth-child(3) {
+            background-color: #66cc99;
+        }
+        .right-column .item {
+            background-color: #f0f8ff;
+            border: 1px solid #add8e6;
+            padding: 12px;
+            margin: 10px 0;
+            border-radius: 5px;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+        .item:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 8px rgba(0,0,0,0.1);
+        }
+        .item.selected {
+            background-color: #ffcc99 !important;
+            border-color: #ff9966 !important;
+        }
+        .arrow {
+            position: absolute;
+            height: 3px;
+            background-color: #ff6600;
+            z-index: 1;
+            transform-origin: left center;
+            box-shadow: 0 0 3px rgba(255, 102, 0, 0.6);
+        }
+        .arrow::after {
+            content: '';
+            position: absolute;
+            right: -6px;
+            top: -5px;
+            width: 0;
+            height: 0;
+            border-left: 6px solid #ff6600;
+            border-top: 6px solid transparent;
+            border-bottom: 6px solid transparent;
+        }
+        .message {
+            margin-top: 20px;
+            padding: 10px;
+            border-radius: 4px;
+            display: none;
+            text-align: center;
+        }
+        .success {
+            background-color: #dff0d8;
+            color: #3c763d;
+            border: 1px solid #d6e9c6;
+        }
+        .error {
+            background-color: #f2dede;
+            color: #a94442;
+            border: 1px solid #ebccd1;
+        }
+    </style>
+</head>
+<body>
+    <div class="connection-section">
+        <div class="unified-title">临床分型</div> <!-- 标题已修改为“临床分型” -->
+
+        <div class="item-group">
+            <div class="item-column left-column">
+                <div class="item" data-group="type" data-id="type1">01 沙眼生物型</div>
+                <div class="item" data-group="type" data-id="type2">02 生殖生物型</div>
+                <div class="item" data-group="type" data-id="type3">03 性病淋巴肉芽肿生物型</div>
+            </div>
+
+            <div class="item-column right-column">
+                <!-- 右侧疾病打乱顺序 -->
+                <div class="item" data-group="disease" data-id="dis1">泌尿生殖道感染</div>
+                <div class="item" data-group="disease" data-id="dis2">沙眼</div>
+                <div class="item" data-group="disease" data-id="dis3">婴幼儿肺炎</div>
+                <div class="item" data-group="disease" data-id="dis4">包涵体结膜炎</div>
+                <div class="item" data-group="disease" data-id="dis5">性病淋巴肉芽肿</div>
+            </div>
+        </div>
+
+        <div class="message success" id="successMessage">连线正确！</div>
+        <div class="message error" id="errorMessage">连线错误，请重试！</div>
+    </div>
+
+    <!-- 提示音效（沿用之前的资源，确保部署后可用） -->
+    <audio id="successSound" preload="auto">
+        <source src="https://www.soundjay.com/buttons/sounds/button-3.mp3" type="audio/mpeg">
+    </audio>
+    <audio id="errorSound" preload="auto">
+        <source src="https://www.soundjay.com/buttons/sounds/button-11.mp3" type="audio/mpeg">
+    </audio>
+
+    <script>
+        // 正确连线关系：键为“生物型ID”，值为“对应疾病ID数组”
+        const correctConnections = {
+            'type1': ['dis2', 'dis4'], // 沙眼生物型 → 沙眼、包涵体结膜炎
+            'type2': ['dis4', 'dis1', 'dis3'], // 生殖生物型 → 包涵体结膜炎、泌尿生殖道感染、婴幼儿肺炎
+            'type3': ['dis5'] // 性病淋巴肉芽肿生物型 → 性病淋巴肉芽肿
+        };
+
+        let selectedType = null;   // 选中的“生物型”元素
+        let selectedDisease = null; // 选中的“疾病”元素
+        let matchedCount = 0;      // 已正确连线数
+        const totalCorrect = 6;    // 总正确连线数（type1:2 + type2:3 + type3:1 = 6）
+
+        // 获取音效和提示消息元素
+        const successSound = document.getElementById('successSound');
+        const errorSound = document.getElementById('errorSound');
+        const successMessage = document.getElementById('successMessage');
+        const errorMessage = document.getElementById('errorMessage');
+
+        // 隐藏提示消息
+        function hideMessages() {
+            successMessage.style.display = 'none';
+            errorMessage.style.display = 'none';
+        }
+
+        // 显示提示消息
+        function showMessage(type) {
+            hideMessages();
+            document.getElementById(type === 'success' ? 'successMessage' : 'errorMessage').style.display = 'block';
+            // 3秒后自动隐藏
+            setTimeout(hideMessages, 3000);
+        }
+
+        // 重置选中状态
+        function resetSelections() {
+            if (selectedType) selectedType.classList.remove('selected');
+            if (selectedDisease) selectedDisease.classList.remove('selected');
+            selectedType = null;
+            selectedDisease = null;
+        }
+
+        // 绘制箭头连线
+        function drawArrow(startElement, endElement) {
+            const startRect = startElement.getBoundingClientRect();
+            const endRect = endElement.getBoundingClientRect();
+
+            const startX = startRect.right + window.scrollX;
+            const startY = startRect.top + startRect.height / 2 + window.scrollY;
+            const endX = endRect.left + window.scrollX;
+            const endY = endRect.top + endRect.height / 2 + window.scrollY;
+
+            const length = Math.sqrt(Math.pow(endX - startX, 2) + Math.pow(endY - startY, 2));
+            const angle = Math.atan2(endY - startY, endX - startX) * 180 / Math.PI;
+
+            const arrow = document.createElement('div');
+            arrow.className = 'arrow';
+            arrow.style.width = `${length}px`;
+            arrow.style.left = `${startX}px`;
+            arrow.style.top = `${startY}px`;
+            arrow.style.transform = `rotate(${angle}deg)`;
+
+            document.body.appendChild(arrow);
+        }
+
+        // 左侧“生物型”点击事件
+        document.querySelectorAll('.left-column .item').forEach(item => {
+            item.addEventListener('click', function() {
+                // 取消所有生物型的选中状态
+                document.querySelectorAll('.left-column .item').forEach(i => {
+                    i.classList.remove('selected');
+                });
+                // 选中当前生物型
+                this.classList.add('selected');
+                selectedType = this;
+                // 重置疾病的选中状态（若之前选了疾病）
+                if (selectedDisease) {
+                    selectedDisease.classList.remove('selected');
+                    selectedDisease = null;
+                }
+            });
+        });
+
+        // 右侧“疾病”点击事件
+        document.querySelectorAll('.right-column .item').forEach(item => {
+            item.addEventListener('click', function() {
+                if (!selectedType) return; // 若未选中“生物型”，直接返回
+
+                // 取消所有疾病的选中状态
+                document.querySelectorAll('.right-column .item').forEach(i => {
+                    i.classList.remove('selected');
+                });
+                // 选中当前疾病
+                this.classList.add('selected');
+                selectedDisease = this;
+
+                const typeId = selectedType.getAttribute('data-id');
+                const disId = selectedDisease.getAttribute('data-id');
+
+                // 检查连线是否正确
+                if (correctConnections[typeId].includes(disId)) {
+                    // 正确连线：绘制箭头 + 播放成功音效 + 提示
+                    drawArrow(selectedType, selectedDisease);
+                    successSound.play();
+                    showMessage('success');
+                    matchedCount++;
+                } else {
+                    // 错误连线：播放错误音效 + 提示
+                    errorSound.play();
+                    showMessage('error');
+                }
+
+                // 重置选中状态
+                resetSelections();
+
+                // 全部连线完成时的提示
+                if (matchedCount === totalCorrect) {
+                    setTimeout(() => {
+                        alert('恭喜！所有连线已正确完成～');
+                    }, 500);
+                }
+            });
+        });
+    </script>
+</body>
+</html>
